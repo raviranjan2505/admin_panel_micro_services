@@ -1,8 +1,11 @@
 import {
+  Bell,
   LayoutDashboard,
+  PackageSearch,
   Shapes,
   ShoppingBag,
   Tag,
+  Truck,
   UsersRound,
 } from "lucide-react";
 
@@ -32,6 +35,21 @@ export const navLinks = [
     url: "/orders",
     icon: <ShoppingBag />,
     label: "Orders",
+  },
+  {
+    url: "/notifications",
+    icon: <Bell />,
+    label: "Notifications",
+  },
+  {
+    url: "/inventory",
+    icon: <PackageSearch />,
+    label: "Inventory",
+  },
+  {
+    url: "/shipping",
+    icon: <Truck />,
+    label: "Shipping",
   },
   {
     url: "/customers",

@@ -1,16 +1,86 @@
-import axiosInstance from "../axiosInstance";
 import { CategoryType } from "../types";
+import axiosInstance from "../axiosInstance";
+import { pickMediaUrl, resolveMediaUrl } from "@/utils/media";
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000";
+
+// Simple in-memory cache for categories
+let categoriesCache: CategoryType[] | null = null;
+let cacheTimestamp: number | null = null;
+const CACHE_DURATION = 5 * 60 * 1000; // 5 minutes
+let isFetching = false;
+
+function invalidateCategoriesCache() {
+  categoriesCache = null;
+  cacheTimestamp = null;
+}
+
+function normalizeCategoryTree(category: CategoryType): CategoryType {
+  const anyCategory = category as unknown as Record<string, unknown>;
+  const rawImage = pickMediaUrl(
+    anyCategory.image,
+    anyCategory.imgUrl,
+    anyCategory.imageUrl,
+    anyCategory.imgName
+  );
+
+  return {
+    ...category,
+    image: resolveMediaUrl(rawImage) ?? rawImage ?? "",
+    subcategories: Array.isArray(category.subcategories)
+      ? category.subcategories.map(normalizeCategoryTree)
+      : category.subcategories,
+  };
+}
 
 export const getCategories = async (): Promise<CategoryType[]> => {
-  try {
-    const res = await axiosInstance.get("/v1/categories");
-    console.log(res,"response from get categories backend")
-    if (!res.data.success) return [];
+  const now = Date.now();
 
-    // Keep hierarchy intact
-    return res.data.data;
+  // Return cached data if it's still fresh
+  if (categoriesCache && cacheTimestamp && (now - cacheTimestamp) < CACHE_DURATION) {
+    return categoriesCache;
+  }
+
+  // Prevent multiple simultaneous fetches
+  if (isFetching) {
+    // Wait for the ongoing fetch to complete
+    while (isFetching) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    // Return the now-cached data
+    return categoriesCache || [];
+  }
+
+  isFetching = true;
+
+  try {
+    const res = await fetch(`${API_BASE_URL}/v1/categories`, {
+      cache: 'force-cache'
+    });
+
+    if (!res.ok) {
+      isFetching = false;
+      return [];
+    }
+
+    const data = await res.json();
+    console.log(data, "response from get categories backend");
+
+    if (!data.success) {
+      isFetching = false;
+      return [];
+    }
+
+    // Normalize image URLs + update cache
+    categoriesCache = (Array.isArray(data.data) ? data.data : []).map(normalizeCategoryTree);
+    cacheTimestamp = now;
+
+    isFetching = false;
+
+    return categoriesCache;
   } catch (err) {
     console.error(err);
+    isFetching = false;
     return [];
   }
 };
@@ -21,40 +91,50 @@ export const getCategories = async (): Promise<CategoryType[]> => {
 
 export async function createCategoriesAction(categoryData: FormData) {
   try {
-    const response = await axiosInstance.post("/v1/categories", categoryData, {
-      headers: { "Content-Type": "multipart/form-data" },
-    });
+    const response = await axiosInstance.post(`/v1/categories`, categoryData);
+
+    if (response.data?.success) invalidateCategoriesCache();
 
     return {
       success: response.data?.success,
       message: response.data?.message || "Categories created successfully!",
     };
-  } catch (error: any) {
-    console.log("Error:", error?.response?.data || error);
+  } catch (error: unknown) {
+    const err = error as { response?: { data?: { message?: string } }; message?: string };
+    console.log("Error:", err?.message);
 
     return {
       success: false,
-      message: error?.response?.data?.message || "Category creation failed!",
+      message: err?.response?.data?.message || err?.message || "Category creation failed!",
     };
   }
 }
 
 export async function getCategoryById(id: string | number) {
   try {
-    const res = await axiosInstance.get(`/v1/categories/${id}`);
-    console.log(res,"response")
+    const res = await fetch(`${API_BASE_URL}/v1/categories/${id}`, {
+      cache: 'no-store'
+    });
 
-    if (!res.data?.success) {
+    if (!res.ok) {
       return { success: false, data: null, message: "Category not found" };
     }
 
-    return { success: true, data: res.data.data };
-  } catch (error: any) {
-    console.log("Error: ", error?.response?.data || error);
+    const data = await res.json();
+    console.log(data, "response");
+
+    if (!data?.success) {
+      return { success: false, data: null, message: "Category not found" };
+    }
+
+    return { success: true, data: normalizeCategoryTree(data.data as CategoryType) };
+  } catch (error: unknown) {
+    const err = error as { message?: string };
+    console.log("Error: ", err?.message);
     return {
       success: false,
       data: null,
-      message: error?.response?.data?.message || "Failed to get category",
+      message: err?.message || "Failed to get category",
     };
   }
 }
@@ -64,20 +144,21 @@ export async function getCategoryById(id: string | number) {
 
 export async function updateCategory(id: string | number, formData: FormData) {
   try {
-    const response = await axiosInstance.put(`/v1/categories/${id}`, formData, {
-      headers: { "Content-Type": "multipart/form-data" },
-    });
+    const response = await axiosInstance.put(`/v1/categories/${id}`, formData);
+
+    if (response.data?.success) invalidateCategoriesCache();
 
     return {
       success: response.data?.success,
       message: response.data?.message || "Category updated successfully!",
     };
-  } catch (error: any) {
-    console.log("Error:", error?.response?.data || error);
+  } catch (error: unknown) {
+    const err = error as { response?: { data?: { message?: string } }; message?: string };
+    console.log("Error:", err?.message);
 
     return {
       success: false,
-      message: error?.response?.data?.message || "Category update failed!",
+      message: err?.response?.data?.message || err?.message || "Category update failed!",
     };
   }
 }
@@ -87,16 +168,19 @@ export const deleteCategory = async (id: string | number) => {
   try {
     const res = await axiosInstance.delete(`/v1/categories/${id}`);
 
-    if (!res.data.success) {
-      return { success: false, message: res.data.message || "Failed to delete category" };
+    if (!res.data?.success) {
+      return { success: false, message: res.data?.message || "Failed to delete category" };
     }
 
-    return { success: true, message: res.data.message || "Category deleted successfully" };
-  } catch (error: any) {
-    console.log(error?.response?.data || error);
+    invalidateCategoriesCache();
+
+    return { success: true, message: res.data?.message || "Category deleted successfully" };
+  } catch (error: unknown) {
+    const err = error as { response?: { data?: { message?: string } }; message?: string };
+    console.log(err?.message);
     return {
       success: false,
-      message: error?.response?.data?.message || "Server Error"
+      message: err?.response?.data?.message || err?.message || "Server Error"
     };
   }
 };

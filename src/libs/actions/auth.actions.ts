@@ -20,17 +20,17 @@ export async function adminLoginAction(email: string, password: string) {
     cookieStore.set("accessToken", accessToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
-      sameSite: "strict",
+      sameSite: "lax",
       path: "/",
-      maxAge: 60 * 2, // 1 day
+      maxAge: 60 * 2, // 2 minutes (matches JWT expiration)
     });
 
     cookieStore.set("refreshToken", refreshToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
-      sameSite: "strict",
+      sameSite: "lax",
       path: "/",
-      maxAge: 60 * 60 * 24 * 7, 
+      maxAge: 60 * 60 * 24 * 7, // 7 days 
     });
 
     return { success: true };

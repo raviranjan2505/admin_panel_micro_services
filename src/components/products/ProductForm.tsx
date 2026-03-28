@@ -10,7 +10,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import { getCategories } from "@/libs/actions/categories.action";
-import { createProduct, updateProduct } from "@/libs/actions/product.actions";
+import { createProductAction, updateProductAction } from "@/libs/actions/product.server.actions";
 import type { CategoryType, ProductType } from "@/libs/types";
 
 import { Button } from "@/components/ui/button";
@@ -19,16 +19,18 @@ import { Textarea } from "@/components/ui/textarea";
 import { Form, FormField, FormItem, FormLabel, FormControl, FormMessage } from "@/components/ui/form";
 import Loader from "@/components/custom-ui/Loader";
 import ProductImage from "../custom-ui/ProductImage";
+import InventoryStockCard from "@/components/inventory/InventoryStockCard";
+import { updateInventoryStock } from "@/libs/actions/inventory.actions";
 
 // ------------------ ZOD SCHEMA ------------------
 const schema = z.object({
   productCode: z.string().min(1),
   productName: z.string().min(2),
-  shortDescription: z.string().optional().nullable(),
-  fullDescription: z.string().optional().nullable(),
+  shortDescription: z.string().optional(),
+  fullDescription: z.string().optional(),
   gstPercentage: z.coerce.number().min(0),
   categoryId: z.coerce.number().min(1),
-  subCategoryId: z.coerce.number().optional().nullable(),
+  subCategoryId: z.coerce.number().optional(),
   subCategoryId2: z.coerce.number().optional().nullable(),
   brandName: z.string().optional().nullable(),
   brandLogo: z.string().optional().nullable(),
@@ -36,18 +38,20 @@ const schema = z.object({
   dp: z.coerce.number().min(0),
   stockQuantity: z.coerce.number().min(0),
   productSlug: z.string().optional().nullable(),
+  defaultImage: z.any(),
+  existingImageUrls: z.array(z.string()).optional(),
+  attributes: z.array(z.object({ name: z.string(), value: z.string() })),
+  variants: z.array(
+    z.object({
+      sku: z.string().optional(),
+      price: z.coerce.number().min(0).optional(),
+      stock: z.coerce.number().min(0).optional(),
+      attributes: z.record(z.string(), z.string()).optional(),
+    })
+  ),
 });
 
-type Schema = z.infer<typeof schema>;
-type Attribute = { name: string; value: string };
-type Variant = { sku: string; price: number; stock: number; attributes?: Record<string, string> };
-
-type FormValues = Schema & {
-  defaultImage: File[];
-  existingImageUrls?: string[];
-  attributes: Attribute[];
-  variants: Variant[];
-};
+type FormValues = z.infer<typeof schema>;
 
 interface Props {
   initialData?: ProductType | null;
@@ -112,7 +116,7 @@ const ProductForm: React.FC<Props> = ({ initialData = null }) => {
             price: v.price || 0,
             stock: v.stock || 0,
             attributes: v.attributes || {},
-          })) || [{ sku: "", price: 0, stock: 0, attributes: {} }],
+          })) || [],
       }
     : {
         productCode: "",
@@ -132,17 +136,28 @@ const ProductForm: React.FC<Props> = ({ initialData = null }) => {
         defaultImage: [],
         existingImageUrls: [],
         attributes: [{ name: "", value: "" }],
-        variants: [{ sku: "", price: 0, stock: 0, attributes: {} }],
+        variants: [],
       };
 
-  const form = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues });
-  const { control, register, handleSubmit, watch, setValue } = form;
+  const form = useForm<FormValues>({ resolver: zodResolver(schema) as any, defaultValues });
+  const { control, register, handleSubmit, watch, setValue, setFocus } = form;
 
   const { fields: attributeFields, append: appendAttribute, remove: removeAttribute } =
     useFieldArray({ control, name: "attributes" });
 
   const { fields: variantFields, append: appendVariant, remove: removeVariant } =
     useFieldArray({ control, name: "variants" });
+
+  const addVariantRow = () => {
+    const nextIndex = variantFields.length;
+    appendVariant({ sku: "", price: 0, stock: 0, attributes: {} });
+    // Focus SKU so the user can type immediately (prevents confusing focus jumps).
+    setTimeout(() => setFocus(`variants.${nextIndex}.sku`), 0);
+  };
+
+  const preventEnterSubmit: React.KeyboardEventHandler<HTMLInputElement> = (e) => {
+    if (e.key === "Enter") e.preventDefault();
+  };
 
   const selectedCategoryId = watch("categoryId");
   const selectedCategory = categories.find((c) => c.id === Number(selectedCategoryId)) || null;
@@ -152,16 +167,46 @@ const ProductForm: React.FC<Props> = ({ initialData = null }) => {
     (s) => s.id === Number(selectedSubCategoryId)
   );
 
-  // AUTO SLUG
+  // Clear dependent selections when parent changes
   useEffect(() => {
-    const name = watch("productName");
-    if (name && !initialData) setValue("productSlug", generateSlug(name));
-  }, [watch("productName")]);
+    setValue("subCategoryId", undefined);
+    setValue("subCategoryId2", undefined);
+  }, [selectedCategoryId, setValue]);
+
+  useEffect(() => {
+    setValue("subCategoryId2", undefined);
+  }, [selectedSubCategoryId, setValue]);
+
+  // AUTO SLUG
+  const productName = watch("productName");
+  useEffect(() => {
+    if (productName && !initialData) setValue("productSlug", generateSlug(productName));
+  }, [productName, initialData]);
 
   // ------------------ SUBMIT ------------------
   const onSubmit = async (values: FormValues) => {
     try {
       setLoading(true);
+
+      const cleanedAttributes = (values.attributes || []).filter(
+        (a) => a?.name?.trim() && a?.value?.trim()
+      );
+
+      const cleanedVariants = (values.variants || []).filter(
+        (v) => typeof v?.sku === "string" && v.sku.trim()
+      ).map((v) => ({
+        sku: String(v.sku || "").trim(),
+        price: typeof v.price === "number" && Number.isFinite(v.price) ? v.price : Number(v.price || 0),
+        stock: typeof v.stock === "number" && Number.isFinite(v.stock) ? v.stock : Number(v.stock || 0),
+        attributes: v.attributes || {},
+      }));
+
+      const hasSubCategories = !!(selectedCategory?.subcategories?.length);
+
+      const safeProductSlug =
+        typeof values.productSlug === "string" && values.productSlug.trim()
+          ? values.productSlug
+          : generateSlug(values.productName);
 
       const payload = {
         productCode: values.productCode,
@@ -170,16 +215,16 @@ const ProductForm: React.FC<Props> = ({ initialData = null }) => {
         fullDescription: values.fullDescription,
         gstPercentage: values.gstPercentage,
         categoryId: values.categoryId,
-        subCategoryId: values.subCategoryId ?? null,
-        subCategoryId2: values.subCategoryId2 ?? null,
+        subCategoryId: hasSubCategories ? (values.subCategoryId ?? null) : null,
+        subCategoryId2: hasSubCategories ? (values.subCategoryId2 ?? null) : null,
         brandName: values.brandName,
         brandLogo: values.brandLogo,
         mrp: values.mrp,
         dp: values.dp,
         stockQuantity: values.stockQuantity,
-        productSlug: values.productSlug,
-        attributes: values.attributes,
-        variants: values.variants,
+        productSlug: safeProductSlug,
+        attributes: cleanedAttributes,
+        variants: cleanedVariants,
         existingImageUrls,
       };
 
@@ -191,14 +236,24 @@ const ProductForm: React.FC<Props> = ({ initialData = null }) => {
       });
 
       let res;
-      if (initialData?.id) res = await updateProduct(initialData.id, formData);
-      else res = await createProduct(formData);
+      if (initialData?.id) res = await updateProductAction(initialData.id, formData);
+      else res = await createProductAction(formData);
+
+      const savedProductId = initialData?.id ?? res?.data?.id ?? res?.data?.data?.id ?? null;
+      if (savedProductId) {
+        // Best-effort sync to inventory-service so checkout uses the latest stock.
+        try {
+          await updateInventoryStock(savedProductId, values.stockQuantity);
+        } catch {
+          // ignore inventory sync errors (do not block product save)
+        }
+      }
 
       toast.success("Product saved successfully");
       router.push("/products");
     } catch (err: any) {
       console.error("PRODUCT SAVE ERROR", err);
-      toast.error(err?.response?.data?.message || "Failed to save product");
+      toast.error(err?.message || "Failed to save product");
     } finally {
       setLoading(false);
     }
@@ -209,6 +264,15 @@ const ProductForm: React.FC<Props> = ({ initialData = null }) => {
   return (
     <div className="p-6 bg-white rounded-md shadow-sm">
       <h2 className="text-xl font-semibold mb-4">{initialData ? "Edit Product" : "Create Product"}</h2>
+
+      {initialData?.id && (
+        <div className="mb-6">
+          <InventoryStockCard
+            productId={initialData.id}
+            onStockSynced={(stock) => setValue("stockQuantity", stock)}
+          />
+        </div>
+      )}
 
       <Form {...form}>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
@@ -328,7 +392,7 @@ const ProductForm: React.FC<Props> = ({ initialData = null }) => {
               <FormControl>
                 <select
                   {...register("subCategoryId", { valueAsNumber: true })}
-                  disabled={!selectedCategory}
+                  disabled={!selectedCategory || !(selectedCategory?.subcategories?.length)}
                   className="border p-2 w-full rounded"
                 >
                   <option value="">Select</option>
@@ -346,7 +410,7 @@ const ProductForm: React.FC<Props> = ({ initialData = null }) => {
             <FormControl>
               <select
                 {...register("subCategoryId2", { valueAsNumber: true })}
-                disabled={!selectedSubCategory}
+                disabled={!selectedSubCategory || !(selectedSubCategory?.subcategories?.length)}
                 className="border p-2 w-full rounded"
               >
                 <option value="">Select</option>
@@ -365,7 +429,7 @@ const ProductForm: React.FC<Props> = ({ initialData = null }) => {
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Brand</FormLabel>
-                  <FormControl><Input {...field} /></FormControl>
+                  <FormControl><Input {...field} value={field.value || ""} /></FormControl>
                 </FormItem>
               )}
             />
@@ -376,7 +440,7 @@ const ProductForm: React.FC<Props> = ({ initialData = null }) => {
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Brand Logo URL</FormLabel>
-                  <FormControl><Input placeholder="https://..." {...field} /></FormControl>
+                  <FormControl><Input placeholder="https://..." {...field} value={field.value || ""} /></FormControl>
                 </FormItem>
               )}
             />
@@ -387,7 +451,7 @@ const ProductForm: React.FC<Props> = ({ initialData = null }) => {
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Slug</FormLabel>
-                  <FormControl><Input {...field} /></FormControl>
+                  <FormControl><Input {...field} value={field.value || ""} /></FormControl>
                 </FormItem>
               )}
             />
@@ -421,15 +485,15 @@ const ProductForm: React.FC<Props> = ({ initialData = null }) => {
             <h3 className="font-medium">Variants</h3>
             {variantFields.map((vf, i) => (
               <div key={vf.id} className="flex gap-2 mt-2 flex-wrap">
-                <Input {...register(`variants.${i}.sku`)} placeholder="SKU" />
-                <Input {...register(`variants.${i}.price`)} type="number" placeholder="Price" />
-                <Input {...register(`variants.${i}.stock`)} type="number" placeholder="Stock" />
-                <Input {...register(`variants.${i}.attributes.color`)} placeholder="Color" />
-                <Input {...register(`variants.${i}.attributes.material`)} placeholder="Material" />
+                <Input {...register(`variants.${i}.sku`)} placeholder="SKU" onKeyDown={preventEnterSubmit} />
+                <Input {...register(`variants.${i}.price`)} type="number" placeholder="Price" onKeyDown={preventEnterSubmit} />
+                <Input {...register(`variants.${i}.stock`)} type="number" placeholder="Stock" onKeyDown={preventEnterSubmit} />
+                <Input {...register(`variants.${i}.attributes.color`)} placeholder="Color" onKeyDown={preventEnterSubmit} />
+                <Input {...register(`variants.${i}.attributes.material`)} placeholder="Material" onKeyDown={preventEnterSubmit} />
                 <Button type="button" onClick={() => removeVariant(i)}>Remove</Button>
               </div>
             ))}
-            <Button type="button" className="mt-2" onClick={() => appendVariant({ sku: "", price: 0, stock: 0, attributes: {} })}>
+            <Button type="button" className="mt-2" onClick={addVariantRow}>
               Add Variant
             </Button>
           </div>

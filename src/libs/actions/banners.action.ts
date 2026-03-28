@@ -1,12 +1,44 @@
 import axiosInstance from "../axiosInstance";
 import { BannerType } from "../types";
+import { pickMediaUrl, resolveMediaUrl } from "@/utils/media";
+
+function normalizeBanner(banner: BannerType): BannerType {
+  const anyBanner = banner as unknown as Record<string, unknown>;
+  const rawImage =
+    pickMediaUrl(
+      banner.image,
+      anyBanner.imgUrl,
+      anyBanner.imageUrl,
+      anyBanner.imgName,
+      anyBanner.bannerImage
+    ) || null;
+
+  return {
+    ...banner,
+    image: resolveMediaUrl(rawImage) ?? rawImage ?? null,
+    category: banner.category
+      ? {
+          ...banner.category,
+          image:
+            resolveMediaUrl(
+              pickMediaUrl(
+                (banner.category as unknown as Record<string, unknown>).image,
+                (banner.category as unknown as Record<string, unknown>).imgUrl,
+                (banner.category as unknown as Record<string, unknown>).imageUrl
+              )
+            ) ?? banner.category.image,
+        }
+      : banner.category,
+  };
+}
 
 export const getBanners = async (): Promise<BannerType[]> => {
   try {
     const res = await axiosInstance.get("/v1/banners");
 
     if (!res.data.success) return [];
-    return res.data.data;
+    const data = Array.isArray(res.data.data) ? (res.data.data as BannerType[]) : [];
+    return data.map(normalizeBanner);
   } catch (error) {
     console.error(error);
     return [];
@@ -20,42 +52,41 @@ export const getBannerById = async (id: string | number) => {
     if (!res.data.success)
       return { success: false, data: null, message: "Banner not found" };
 
-    return { success: true, data: res.data.data };
-  } catch (error: any) {
+    return { success: true, data: normalizeBanner(res.data.data as BannerType) };
+  } catch (error: unknown) {
+    const err = error as { response?: { data?: { message?: string } } };
     return {
       success: false,
       data: null,
-      message: error?.response?.data?.message || "Server error",
+      message: err?.response?.data?.message || "Server error",
     };
   }
 };
 
 export const createBanner = async (formData: FormData) => {
   try {
-    const res = await axiosInstance.post("/v1/banners", formData, {
-      headers: { "Content-Type": "multipart/form-data" },
-    });
+    const res = await axiosInstance.post("/v1/banners", formData);
 
     return res.data;
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const err = error as { response?: { data?: { message?: string } } };
     return {
       success: false,
-      message: error?.response?.data?.message || "Failed to create banner",
+      message: err?.response?.data?.message || "Failed to create banner",
     };
   }
 };
 
 export const updateBanner = async (id: string, formData: FormData) => {
   try {
-    const res = await axiosInstance.put(`/v1/banners/${id}`, formData, {
-      headers: { "Content-Type": "multipart/form-data" },
-    });
+    const res = await axiosInstance.put(`/v1/banners/${id}`, formData);
 
     return res.data;
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const err = error as { response?: { data?: { message?: string } } };
     return {
       success: false,
-      message: error?.response?.data?.message || "Update failed",
+      message: err?.response?.data?.message || "Update failed",
     };
   }
 };
@@ -65,7 +96,7 @@ export const deleteBanner = async (id: string | number) => {
     const res = await axiosInstance.delete(`/v1/banners/${id}`);
 
     return res.data;
-  } catch (error: any) {
+  } catch {
     return {
       success: false,
       message: "Failed to delete banner",

@@ -1,4 +1,12 @@
 // ============================
+// 🏷 COLLECTION TYPE
+// ============================
+export type CollectionType = {
+  _id: string;
+  title: string;
+};
+
+// ============================
 // 🏷 CATEGORY TYPE
 // ============================
 export type CategoryType = {
@@ -118,7 +126,7 @@ export type ProductDetailsApiResponse = {
 export interface CustomerType {
   id: number;
   email: string;
-  role: string;
+  role: "USER" | "SELLER" | "ADMIN";
   profilePicUrl?: string | null;
 }
 
@@ -179,6 +187,7 @@ export interface BannerType {
   image?: string | null;
   imagePublicId?: string | null;
   categoryId: number;
+  category?: CategoryType;
   createdAt: string;
   updatedAt: string;
 }

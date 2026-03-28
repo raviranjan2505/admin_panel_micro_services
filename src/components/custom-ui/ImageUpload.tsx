@@ -8,9 +8,10 @@ import { useState, useId } from "react";
 interface ImageUploadProps {
   onChange: (file: File) => void;
   onRemove: () => void;
+  existingImage?: string;
 }
 
-const ImageUpload: React.FC<ImageUploadProps> = ({ onChange, onRemove }) => {
+const ImageUpload: React.FC<ImageUploadProps> = ({ onChange, onRemove, existingImage }) => {
   const [preview, setPreview] = useState<string>("");
   const inputId = useId(); // FIX: Unique Id created
 
@@ -21,9 +22,11 @@ const ImageUpload: React.FC<ImageUploadProps> = ({ onChange, onRemove }) => {
     setPreview(URL.createObjectURL(file));
   };
 
+  const displayImage = preview || existingImage;
+
   return (
     <div>
-      {preview && (
+      {displayImage && (
         <div className="relative w-[200px] h-[200px] mb-2">
           <Button
             type="button"
@@ -38,7 +41,7 @@ const ImageUpload: React.FC<ImageUploadProps> = ({ onChange, onRemove }) => {
           </Button>
 
           <Image
-            src={preview}
+            src={displayImage}
             alt="uploaded-image"
             fill
             className="object-cover rounded-lg"

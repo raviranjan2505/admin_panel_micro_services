@@ -19,12 +19,14 @@ export default function RootLayout({
 }>) {
   return (
       <html lang="en">
-        <body className={inter.className}>
+        <body className={`${inter.className} min-h-screen bg-gray-100 text-gray-900`}>
           <Toaster />
-          <div className="flex max-lg:flex-col text-grey-1">
+          <div className="min-h-screen flex flex-col lg:flex-row">
             <LeftSideBar />
-            <TopBar />
-            <div className="flex-1">{children}</div>
+            <div className="flex-1 flex flex-col">
+              <TopBar />
+              <main className="flex-1 p-4 md:p-6 lg:p-8">{children}</main>
+            </div>
           </div>
         </body>
       </html>

@@ -23,7 +23,7 @@ export default function CategoryBuilder({ initialData }: CategoryBuilderProps) {
   };
   
 
-  const collectCategoryData = (cats: any[], formData: FormData) => {
+  const collectCategoryData = (cats: any[], formData: FormData): any[] => {
     return cats.map((cat: any) => {
       const safeKey = (cat.slug?.trim() || cat.name?.trim()) + "Img";
 

@@ -16,15 +16,30 @@ axiosInstance.interceptors.response.use(
       original._retry = true;
 
       try {
+        console.log("🔄 Attempting to refresh token...");
         // IMPORTANT: Use window.origin to hit the Next.js API route
-        await axios.post(`${window.location.origin}/api/refresh`, {}, {
-          withCredentials: true
+        const refreshResponse = await axios.post(`${window.location.origin}/api/refresh`, {}, {
+          withCredentials: true,
+          timeout: 5000
         });
 
-        // Retry original request using updated cookies
-        return axiosInstance(original);
-      } catch (err) {
-        console.log("REFRESH FAILED:", err);
+        if (refreshResponse.data.success) {
+          console.log("✅ Token refreshed successfully");
+          // Retry original request using updated cookies
+          return axiosInstance(original);
+        } else {
+          console.error("❌ Token refresh returned unsuccessful:", refreshResponse.data.message);
+          // Clear auth and redirect to login
+          window.location.href = "/sign-in";
+          return Promise.reject(error);
+        }
+      } catch (err: any) {
+        console.error("❌ Token refresh failed:", {
+          message: err?.response?.data?.message || err?.message,
+          status: err?.response?.status,
+        });
+        // Clear auth and redirect to login
+        window.location.href = "/sign-in";
         return Promise.reject(err);
       }
     }

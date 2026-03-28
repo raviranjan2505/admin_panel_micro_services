@@ -6,20 +6,32 @@ import ImageUpload from "../custom-ui/ImageUpload";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 
+export type CategoryFormNode = {
+  id?: number;
+  name: string;
+  slug: string;
+  active: boolean;
+  imageFile: File | null;
+  imageKey?: string;
+  image?: string | null;
+  imageUrl?: string | null;
+  subcategories: CategoryFormNode[];
+};
+
 interface CategoryNodeProps {
-  data: any;
-  onChange: (updated: any) => void;
+  data: CategoryFormNode;
+  onChange: (updated: CategoryFormNode) => void;
   onDelete: () => void;
   isChild?: boolean;
 }
 
 export default function CategoryNode({ data, onChange, onDelete, isChild = false }: CategoryNodeProps) {
-  const updateField = (field: string, value: any) => {
+  const updateField = <K extends keyof CategoryFormNode>(field: K, value: CategoryFormNode[K]) => {
     onChange({ ...data, [field]: value });
   };
 
   const addSubCategory = () => {
-    const sub = { name:"", slug:"", active:true, imageFile:null, imageKey:"", subcategories:[] };
+    const sub: CategoryFormNode = { name:"", slug:"", active:true, imageFile:null, imageKey:"", subcategories:[] };
     updateField("subcategories", [...data.subcategories, sub]);
   };
 
@@ -63,7 +75,7 @@ export default function CategoryNode({ data, onChange, onDelete, isChild = false
       <ImageUpload
         onChange={(file)=>updateField("imageFile", file)}
         onRemove={()=>updateField("imageFile", null)}
-        existingImage={data.imageUrl} // optional: show current image if editing
+        existingImage={data.imageUrl || data.image} // show current image if editing
       />
 
       {/* Add Subcategory Button */}
@@ -73,7 +85,7 @@ export default function CategoryNode({ data, onChange, onDelete, isChild = false
 
       {/* Nested Subcategories */}
       <div className="pl-6 mt-3 border-l-2 border-gray-300">
-        {data.subcategories?.map((sub: any, index: number) => (
+        {data.subcategories?.map((sub, index) => (
           <CategoryNode
             key={index}
             data={sub}
@@ -86,7 +98,7 @@ export default function CategoryNode({ data, onChange, onDelete, isChild = false
             onDelete={() => {
               updateField(
                 "subcategories",
-                data.subcategories.filter((_: any, i:number)=> i!==index)
+                data.subcategories.filter((_, i)=> i!==index)
               );
             }}
           />

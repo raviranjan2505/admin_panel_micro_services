@@ -25,8 +25,8 @@ const schema = z.object({
   discount: z.coerce.number(),
   type: z.enum(["percentage", "fixed"]),
   maxUsage: z.coerce.number(),
-  startDate: z.string(),
-  endDate: z.string(),
+  startDate: z.string().min(1),
+  endDate: z.string().min(1),
   isActive: z.boolean(),
 });
 
@@ -72,6 +72,7 @@ export default function CouponForm({
     try {
       const payload = {
         ...values,
+        code: values.code.trim().toUpperCase(),
         startDate: new Date(values.startDate).toISOString(),
         endDate: new Date(values.endDate).toISOString(),
       };
@@ -84,9 +85,11 @@ export default function CouponForm({
         res = await createCoupon(payload);
       }
 
-      if (res.data.success) {
+      if (res?.success) {
         toast.success("Coupon saved!");
         router.push("/coupons");
+      } else {
+        toast.error(res?.message || "Failed to save coupon");
       }
     } catch (err) {
       toast.error("Failed to save coupon");
@@ -110,6 +113,7 @@ export default function CouponForm({
                 <FormControl>
                   <Input {...field} />
                 </FormControl>
+                <FormMessage />
               </FormItem>
             )}
           />
@@ -123,6 +127,7 @@ export default function CouponForm({
                 <FormControl>
                   <Input {...field} />
                 </FormControl>
+                <FormMessage />
               </FormItem>
             )}
           />
@@ -137,6 +142,7 @@ export default function CouponForm({
                   <FormControl>
                     <Input type="number" {...field} />
                   </FormControl>
+                  <FormMessage />
                 </FormItem>
               )}
             />
@@ -153,6 +159,7 @@ export default function CouponForm({
                       <option value="fixed">Fixed Amount</option>
                     </select>
                   </FormControl>
+                  <FormMessage />
                 </FormItem>
               )}
             />
@@ -166,6 +173,7 @@ export default function CouponForm({
                   <FormControl>
                     <Input type="number" {...field} />
                   </FormControl>
+                  <FormMessage />
                 </FormItem>
               )}
             />
@@ -181,6 +189,7 @@ export default function CouponForm({
                   <FormControl>
                     <Input type="datetime-local" {...field} />
                   </FormControl>
+                  <FormMessage />
                 </FormItem>
               )}
             />
@@ -194,6 +203,7 @@ export default function CouponForm({
                   <FormControl>
                     <Input type="datetime-local" {...field} />
                   </FormControl>
+                  <FormMessage />
                 </FormItem>
               )}
             />
