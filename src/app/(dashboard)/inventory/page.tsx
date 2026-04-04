@@ -4,10 +4,13 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import Loader from "@/components/custom-ui/Loader";
+import PaginationControls from "@/components/custom-ui/PaginationControls";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { getInventory, updateInventoryStock, type InventoryItem } from "@/libs/actions/inventory.actions";
 import { getErrorMessage } from "@/utils/errorMessage";
+
+const DEFAULT_PAGE_SIZE = 20;
 
 export default function InventoryPage() {
   const [loading, setLoading] = useState(true);
@@ -15,6 +18,8 @@ export default function InventoryPage() {
   const [search, setSearch] = useState("");
   const [savingId, setSavingId] = useState<string | null>(null);
   const [editStock, setEditStock] = useState<Record<string, string>>({});
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
 
   const refresh = async () => {
     setLoading(true);
@@ -44,6 +49,18 @@ export default function InventoryPage() {
     if (!q) return items;
     return items.filter((i) => i.productId.toLowerCase().includes(q));
   }, [items, search]);
+
+  const totalPages = useMemo(() => Math.max(1, Math.ceil(filtered.length / pageSize)), [filtered.length, pageSize]);
+
+  const paginatedItems = useMemo(() => {
+    const safePage = Math.min(page, totalPages);
+    const start = (safePage - 1) * pageSize;
+    return filtered.slice(start, start + pageSize);
+  }, [filtered, page, pageSize, totalPages]);
+
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
 
   const onSave = async (productId: string) => {
     const value = editStock[productId];
@@ -80,7 +97,14 @@ export default function InventoryPage() {
 
       <div className="flex flex-col sm:flex-row gap-3 mb-6">
         <div className="flex-1">
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by productId..." />
+          <Input
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+            placeholder="Search by productId..."
+          />
         </div>
         <Button type="button" variant="outline" onClick={refresh}>
           Refresh
@@ -100,7 +124,7 @@ export default function InventoryPage() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((it) => {
+              {paginatedItems.map((it) => {
                 const available = Math.max(0, (it.stock ?? 0) - (it.reserved ?? 0));
                 const isSaving = savingId === it.productId;
                 return (
@@ -126,7 +150,7 @@ export default function InventoryPage() {
                 );
               })}
 
-              {filtered.length === 0 && (
+              {paginatedItems.length === 0 && (
                 <tr>
                   <td colSpan={5} className="px-6 py-12 text-center text-gray-500">
                     No inventory items found.
@@ -136,6 +160,21 @@ export default function InventoryPage() {
             </tbody>
           </table>
         </div>
+
+        <PaginationControls
+          page={Math.min(page, totalPages)}
+          pageSize={pageSize}
+          totalCount={filtered.length}
+          totalPages={totalPages}
+          currentCount={paginatedItems.length}
+          itemLabel="inventory items"
+          isLoading={loading || savingId !== null}
+          onPageChange={(nextPage) => setPage(nextPage)}
+          onPageSizeChange={(nextPageSize) => {
+            setPage(1);
+            setPageSize(nextPageSize);
+          }}
+        />
       </div>
     </div>
   );

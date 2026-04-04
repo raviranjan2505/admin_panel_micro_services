@@ -2,26 +2,43 @@
 
 import {
   ProductType,
-  ProductDetailsApiResponse,
 } from "../types";
 import axiosInstance from "../axiosInstance";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000";
+export type ProductPageResponse = {
+  items: ProductType[];
+  pageNumber: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
+};
 
-export const getAllProducts = async (): Promise<ProductType[] | []> => {
+export const getProductsPage = async (
+  page: number = 1,
+  pageSize: number = 20
+): Promise<ProductPageResponse | null> => {
   try {
-    const res = await fetch(`${API_BASE_URL}/v1/products/allproducts`, {
-      cache: 'no-store'
+    const res = await axiosInstance.get("/v1/products/allproducts", {
+      params: { page, pageSize },
     });
 
-    if (!res.ok) return [];
+    if (!res.data?.success) return null;
 
-    const data = await res.json();
-    if (!data.success) return [];
-    return data.data; // expecting array
+    const payload = res.data?.data;
+    if (!payload) return null;
+
+    const items = Array.isArray(payload.items) ? payload.items : [];
+
+    return {
+      items,
+      pageNumber: Number(payload.pageNumber ?? page),
+      pageSize: Number(payload.pageSize ?? pageSize),
+      totalCount: Number(payload.totalCount ?? payload.total ?? 0),
+      totalPages: Math.max(1, Number(payload.totalPages ?? 1)),
+    };
   } catch (error) {
     console.log("[GET_PRODUCTS_ERROR]", error);
-    return [];
+    return null;
   }
 };
 
@@ -29,15 +46,10 @@ export const getProductById = async (
   id: string | number
 ): Promise<ProductType | null> => {
   try {
-    const res = await fetch(`${API_BASE_URL}/v1/products/productId/${id}`, {
-      cache: 'no-store'
-    });
+    const res = await axiosInstance.get(`/v1/products/productId/${id}`);
 
-    if (!res.ok) return null;
-
-    const data = await res.json();
-    if (!data.success) return null;
-    return data.data;
+    if (!res.data?.success) return null;
+    return res.data?.data ?? null;
   } catch (error: any) {
     console.error("[GET_PRODUCT_ID_ERROR]", error?.message);
     return null;

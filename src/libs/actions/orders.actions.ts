@@ -1,18 +1,40 @@
 import axiosInstance from "../axiosInstance";
-import {
-    OrderItemType,
-  OrderType,
-} from "../types";
+import { OrderType } from "../types";
 
-export const getAllOrderList = async (): Promise<OrderType[] | []> => {
+export type OrdersPageResponse = {
+  items: OrderType[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+};
+
+export const getOrdersPage = async (
+  page: number = 1,
+  pageSize: number = 20
+): Promise<OrdersPageResponse | null> => {
   try {
-    const res = await axiosInstance.get("/v1/order");
+    const res = await axiosInstance.get("/v1/order", {
+      params: { page, pageSize },
+    });
 
-    if (!res.data.success) return [];
-    return res.data.data.items;
+    if (!res.data?.success) return null;
+
+    const payload = res.data?.data;
+    if (!payload) return null;
+
+    const items = Array.isArray(payload.items) ? payload.items : [];
+
+    return {
+      items,
+      page: Number(payload.page ?? page),
+      pageSize: Number(payload.pageSize ?? pageSize),
+      total: Number(payload.total ?? payload.totalCount ?? 0),
+      totalPages: Math.max(1, Number(payload.totalPages ?? 1)),
+    };
   } catch (error) {
-    console.log("[GET_PRODUCTS_ERROR]", error);
-    return [];
+    console.log("[GET_ORDERS_ERROR]", error);
+    return null;
   }
 };
 

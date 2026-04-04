@@ -93,7 +93,7 @@ export default function AccountSettingsPage() {
             </div>
 
             {loading && (
-              <p className="mt-3 text-xs text-gray-500">Refreshing profile…</p>
+              <p className="mt-3 text-xs text-gray-500">Refreshing profile...</p>
             )}
             {error && (
               <p className="mt-3 text-xs text-red-500">

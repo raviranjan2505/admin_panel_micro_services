@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import Loader from "@/components/custom-ui/Loader";
+import PaginationControls from "@/components/custom-ui/PaginationControls";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -11,6 +12,7 @@ import { listShipments, updateShipmentStatus, type Shipment } from "@/libs/actio
 import { getErrorMessage } from "@/utils/errorMessage";
 
 const statuses = ["Pending", "Shipped", "In Transit", "Out for Delivery", "Delivered", "Returned"] as const;
+const DEFAULT_PAGE_SIZE = 20;
 
 export default function ShippingPage() {
   const [loading, setLoading] = useState(true);
@@ -18,6 +20,8 @@ export default function ShippingPage() {
   const [search, setSearch] = useState("");
   const [updatingId, setUpdatingId] = useState<number | null>(null);
   const [statusDraft, setStatusDraft] = useState<Record<number, string>>({});
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
 
   const refresh = async () => {
     setLoading(true);
@@ -48,6 +52,18 @@ export default function ShippingPage() {
     return shipments.filter((s) => String(s.orderId).includes(q) || String(s.id).includes(q) || String(s.trackingNumber || "").toLowerCase().includes(q));
   }, [shipments, search]);
 
+  const totalPages = useMemo(() => Math.max(1, Math.ceil(filtered.length / pageSize)), [filtered.length, pageSize]);
+
+  const paginatedShipments = useMemo(() => {
+    const safePage = Math.min(page, totalPages);
+    const start = (safePage - 1) * pageSize;
+    return filtered.slice(start, start + pageSize);
+  }, [filtered, page, pageSize, totalPages]);
+
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
   if (loading) return <Loader />;
 
   return (
@@ -59,7 +75,14 @@ export default function ShippingPage() {
 
       <div className="flex flex-col sm:flex-row gap-3 mb-6">
         <div className="flex-1">
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by orderId, shipmentId, tracking..." />
+          <Input
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+            placeholder="Search by orderId, shipmentId, tracking..."
+          />
         </div>
         <Button type="button" variant="outline" onClick={refresh}>
           Refresh
@@ -80,7 +103,7 @@ export default function ShippingPage() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((s) => {
+              {paginatedShipments.map((s) => {
                 const draft = statusDraft[s.id] ?? s.status;
                 const isUpdating = updatingId === s.id;
                 return (
@@ -131,7 +154,7 @@ export default function ShippingPage() {
                 );
               })}
 
-              {filtered.length === 0 && (
+              {paginatedShipments.length === 0 && (
                 <tr>
                   <td colSpan={6} className="px-6 py-12 text-center text-gray-500">
                     No shipments found.
@@ -141,6 +164,21 @@ export default function ShippingPage() {
             </tbody>
           </table>
         </div>
+
+        <PaginationControls
+          page={Math.min(page, totalPages)}
+          pageSize={pageSize}
+          totalCount={filtered.length}
+          totalPages={totalPages}
+          currentCount={paginatedShipments.length}
+          itemLabel="shipments"
+          isLoading={loading || updatingId !== null}
+          onPageChange={(nextPage) => setPage(nextPage)}
+          onPageSizeChange={(nextPageSize) => {
+            setPage(1);
+            setPageSize(nextPageSize);
+          }}
+        />
       </div>
     </div>
   );

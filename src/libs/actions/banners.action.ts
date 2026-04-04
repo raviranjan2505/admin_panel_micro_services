@@ -32,6 +32,43 @@ function normalizeBanner(banner: BannerType): BannerType {
   };
 }
 
+export type BannerPageResponse = {
+  items: BannerType[];
+  pageNumber: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
+};
+
+export const getBannersPage = async (
+  page: number = 1,
+  pageSize: number = 10
+): Promise<BannerPageResponse | null> => {
+  try {
+    const res = await axiosInstance.get("/v1/banners", {
+      params: { page, pageSize },
+    });
+
+    if (!res.data?.success) return null;
+
+    const payload = res.data?.data;
+    if (!payload) return null;
+
+    const items = Array.isArray(payload.items) ? payload.items : [];
+
+    return {
+      items: items.map(normalizeBanner),
+      pageNumber: Number(payload.pageNumber ?? page),
+      pageSize: Number(payload.pageSize ?? pageSize),
+      totalCount: Number(payload.totalCount ?? payload.total ?? 0),
+      totalPages: Math.max(1, Number(payload.totalPages ?? 1)),
+    };
+  } catch (error) {
+    console.error(error);
+    return null;
+  }
+};
+
 export const getBanners = async (): Promise<BannerType[]> => {
   try {
     const res = await axiosInstance.get("/v1/banners");

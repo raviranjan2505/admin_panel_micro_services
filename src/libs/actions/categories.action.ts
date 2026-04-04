@@ -85,6 +85,48 @@ export const getCategories = async (): Promise<CategoryType[]> => {
   }
 };
 
+export type CategoryPageResponse = {
+  items: CategoryType[];
+  pageNumber: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
+};
+
+export const getCategoriesPage = async (
+  page: number = 1,
+  pageSize: number = 20
+): Promise<CategoryPageResponse | null> => {
+  try {
+    const url = new URL(`${API_BASE_URL}/v1/categories`);
+    url.searchParams.set("page", String(page));
+    url.searchParams.set("pageSize", String(pageSize));
+
+    const res = await fetch(url.toString(), {
+      cache: "no-store",
+    });
+
+    if (!res.ok) return null;
+
+    const data = await res.json();
+    if (!data?.success || !data?.data) return null;
+
+    const payload = data.data;
+    const items = Array.isArray(payload.items) ? payload.items : [];
+
+    return {
+      items: items.map(normalizeCategoryTree),
+      pageNumber: Number(payload.pageNumber ?? page),
+      pageSize: Number(payload.pageSize ?? pageSize),
+      totalCount: Number(payload.totalCount ?? payload.total ?? 0),
+      totalPages: Math.max(1, Number(payload.totalPages ?? 1)),
+    };
+  } catch (error) {
+    console.error("getCategoriesPage error:", error);
+    return null;
+  }
+};
+
 
 
 

@@ -9,12 +9,14 @@ import { toast } from "sonner";
 import { navLinks } from "@/libs/constants";
 import { logoutRequest } from "@/lib/auth";
 import { useAdminProfile } from "@/hooks/useAdminProfile";
+import { getUnreadNotificationCount } from "@/libs/actions/notification.actions";
 import { getErrorMessage } from "@/utils/errorMessage";
 
 const TopBar = () => {
   const [dropdownMenu, setDropdownMenu] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [notificationCount, setNotificationCount] = useState(0);
   const pathname = usePathname();
   const router = useRouter();
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
@@ -48,6 +50,29 @@ const TopBar = () => {
 
   useEffect(() => {
     toast.dismiss(navToastId);
+  }, [pathname]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadNotificationCount = async () => {
+      const count = await getUnreadNotificationCount();
+      if (!cancelled) {
+        setNotificationCount(count);
+      }
+    };
+
+    void loadNotificationCount();
+    const interval = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void loadNotificationCount();
+      }
+    }, 20000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
   }, [pathname]);
 
   const handleLogout = async () => {
@@ -87,6 +112,11 @@ const TopBar = () => {
             className="p-2 hover:bg-gray-700 rounded-lg transition-colors"
           >
             <Bell className="w-5 h-5 text-gray-300" />
+            {notificationCount > 0 && (
+              <span className="absolute top-1 right-1 min-w-4 h-4 px-1 rounded-full bg-red-500 text-[10px] text-white flex items-center justify-center">
+                {notificationCount > 99 ? "99+" : notificationCount}
+              </span>
+            )}
           </button>
           <button
             onClick={() => setDropdownMenu(!dropdownMenu)}
@@ -192,7 +222,11 @@ const TopBar = () => {
             className="relative p-2 hover:bg-gray-700 rounded-lg transition-colors"
           >
             <Bell className="w-5 h-5 text-gray-300" />
-            <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full"></span>
+            {notificationCount > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-red-500 text-[10px] text-white flex items-center justify-center">
+                {notificationCount > 99 ? "99+" : notificationCount}
+              </span>
+            )}
           </button>
 
           {/* User Profile */}

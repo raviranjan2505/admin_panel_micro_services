@@ -8,7 +8,30 @@ import {
   Package,
 } from "lucide-react";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 export default async function Home() {
+  const dashboardData = await getDashboardData().catch((error) => {
+    console.error("Failed to load dashboard data:", error);
+    return null;
+  });
+
+  if (!dashboardData) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
+        <div className="max-w-md rounded-xl border border-gray-200 bg-white p-6 text-center shadow-sm">
+          <p className="text-lg font-semibold text-gray-900">
+            Unable to load dashboard data right now.
+          </p>
+          <p className="mt-2 text-sm text-gray-500">
+            Please sign out and sign back in or try again in a few moments.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   const {
     totalRevenue,
     totalOrders,
@@ -17,7 +40,7 @@ export default async function Home() {
     revenueByMonth,
     recentOrders,
     topProducts,
-  } = await getDashboardData();
+  } = dashboardData;
 
   const formatMoney = (n: number) =>
     new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(n || 0);
@@ -234,4 +257,3 @@ export default async function Home() {
     </div>
   );
 }
-
